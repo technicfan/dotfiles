@@ -29,7 +29,6 @@
 /* unpresssed button stylse */
 window#waybar,
 menu,
-menuitem,
 #groups button,
 #mpris.paused,
 #custom-spacer {
@@ -65,8 +64,13 @@ menuitem,
     transition-duration: 0ms;
 }
 
+#groups button,
 #groups button:hover {
     box-shadow: none;
+}
+
+menu * {
+    font-size: 12px;
 }
 
 menuitem:hover,

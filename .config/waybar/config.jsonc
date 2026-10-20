@@ -20,9 +20,9 @@
     "mpris": {
         "player": "qbz",
         "format": "{title} - {artist}",
+        "tooltip-format": "{title} - {artist} ({position} / {length})",
         // "format-paused": "  <span text-transform=\"lowercase\">{title} - {artist}</span>",
         "max-length": 45,
-        "tooltip": false,
     },
     "tray": {
         "spacing": 10,
