@@ -57,10 +57,10 @@ if status --is-interactive
         else
             set command 'TERM=xterm-256color /bin/ssh'
         end
-        if string match -q "$name*" = $argv
+        if string match -q -- "$name*" = "$argv"
             set number $(echo "$argv" | sed "s/$name//")
         end
-        if string match -q "$name*" = $argv
+        if string match -q -- "$name*" = "$argv"
             if string match -q "true" = "$forward_agent"
                 eval $command -A -i "$id_file" "$user@$name$number.$host"
             else
@@ -95,6 +95,9 @@ if status --is-interactive
     alias fli='flatpak list'
     alias fup='sudo flatpak update'
 
+    # ollama
+    alias gemma='ollama run --hidethinking gemma4term'
+
     # quit (nvim)
     alias :q='exit'
 
@@ -114,7 +117,7 @@ if status --is-interactive
     alias bcat='/bin/cat'
 
     # nvme temp
-    alias nvme_temp='sudo nvme smart-log /dev/ng0n1 | grep -e "^.emperature" | awk -F ": " \'{ print $2 }\' | awk \'{ print $1" "$2 }\''
+    alias nvme_temp='sudo nvme log smart /dev/ng0n1 | grep -e "^.emperature" | awk -F ": " \'{ print $2 }\' | awk \'{ print $1" "$2 }\''
 
     # figlet (always forgetting name)
     alias asciiart='figlet'
