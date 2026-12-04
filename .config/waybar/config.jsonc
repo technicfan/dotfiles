@@ -18,7 +18,7 @@
     "exclusive": false,
     // Modules configuration
     "mpris": {
-        "player": "qbz",
+        "player": "spotify",
         "format": "{title} - {artist}",
         "tooltip-format": "{title} - {artist} ({position} / {length})",
         // "format-paused": "  <span text-transform=\"lowercase\">{title} - {artist}</span>",
@@ -104,7 +104,7 @@
         "tooltip": false,
     },
     "cffi/qtile-groups": {
-        "module_path": ".config/waybar/cffi/build/qtile-groups.so",
+        "module_path": ".config/waybar/cffi/qtile-groups/build/qtile-groups.so",
         "hide-empty": true,
         "actions": {
             "on-scroll-up": "cycle backwards",

@@ -8,20 +8,24 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+struct config {
+    int hide_empty;
+    int only_active;
+    int reload_signal;
+    char* socket_file;
+};
+
 typedef struct {
     wbcffi_module* waybar_module;
     GtkBox* container;
-    int group_count;
-    int active_group;
-    struct group** groups;
-    int hide_empty;
-    int only_active;
-    int signal;
     pthread_t thread;
     int stop;
     int socket;
-    char* socket_file;
-    struct node* active_args_head;
+    struct list_node* active_args_head;
+    struct config config;
+    struct group** groups;
+    int groups_length;
+    int active_group;
 } QtileGroups;
 
 struct args {
@@ -29,10 +33,10 @@ struct args {
     char* groups;
 };
 
-struct node {
+struct list_node {
     void* val;
-    struct node* next;
-    struct node* previous;
+    struct list_node* next;
+    struct list_node* previous;
 };
 
 struct group {
@@ -44,7 +48,7 @@ struct group {
 };
 
 static void add_arg(QtileGroups* inst, struct args* args) {
-    struct node* node = malloc(sizeof(struct node));
+    struct list_node* node = malloc(sizeof(struct list_node));
     node->val = args;
     if (inst->active_args_head->next == NULL) {
         node->next = NULL;
@@ -58,7 +62,7 @@ static void add_arg(QtileGroups* inst, struct args* args) {
 
 static void remove_arg(QtileGroups* inst, struct args* args) {
     if (args == NULL) return;
-    struct node* current = inst->active_args_head->next;
+    struct list_node* current = inst->active_args_head->next;
     while (current != NULL) {
         if (current->val == args) {
             current->previous->next = current->next;
@@ -75,8 +79,8 @@ static void remove_arg(QtileGroups* inst, struct args* args) {
 }
 
 static void clear_args(QtileGroups* inst) {
-    struct node* next;
-    struct node* current = inst->active_args_head->next;
+    struct list_node* next;
+    struct list_node* current = inst->active_args_head->next;
     while (current != NULL) {
         g_idle_remove_by_data(current->val);
         next = current->next;
@@ -116,21 +120,21 @@ static void request_update(int socket) {
 }
 
 static void cycle(QtileGroups* inst, int forwards) {
-    if (inst->group_count >= 2 && !inst->only_active) {
+    if (inst->groups_length >= 2 && !inst->config.only_active) {
         int counter = 0;
         int new_group = inst->active_group;
         while (counter == 0
-            || (inst->hide_empty && inst->groups[new_group]->empty
-                && counter <= inst->group_count)) {
+            || (inst->config.hide_empty && inst->groups[new_group]->empty
+                && counter <= inst->groups_length)) {
             if (forwards) {
-                if (new_group == inst->group_count - 1) {
+                if (new_group == inst->groups_length - 1) {
                     new_group = 0;
                 } else {
                     new_group++;
                 }
             } else {
                 if (new_group == 0) {
-                    new_group = inst->group_count - 1;
+                    new_group = inst->groups_length - 1;
                 } else {
                     new_group--;
                 }
@@ -148,7 +152,7 @@ static void onclick(GtkButton* button, QtileGroups* inst) {
 static gboolean update(gpointer args) {
     QtileGroups* inst = (QtileGroups*) ((struct args*) args)->inst;
     char* groups = ((struct args*) args)->groups;
-    if (groups) {
+    if (groups != NULL) {
         int active = 0, visible = 0, empty = 0, read_tag = 0, name_index = 0, counter = 0;
         for (int i = 0, len = strlen(groups); i < len; i++) {
             if (read_tag) {
@@ -165,7 +169,7 @@ static gboolean update(gpointer args) {
             }
             if (groups[i] == ';') {
                 groups[name_index] = '\0';
-                int new = counter >= inst->group_count;
+                int new = counter >= inst->groups_length;
                 if (new) {
                     inst->groups
                         = realloc(inst->groups, (counter + 1) * sizeof(struct group*));
@@ -207,7 +211,8 @@ static gboolean update(gpointer args) {
                 group->active = active;
                 group->visible = visible;
                 group->empty = empty;
-                if ((inst->hide_empty && group->empty) || (inst->only_active && !group->active)) {
+                if ((inst->config.hide_empty && group->empty)
+                        || (inst->config.only_active && !group->active)) {
                     gtk_widget_hide(GTK_WIDGET(group->button));
                 } else {
                     gtk_widget_show(GTK_WIDGET(group->button));
@@ -234,8 +239,8 @@ static gboolean update(gpointer args) {
                 name_index++;
             }
         }
-        if (counter < inst->group_count) {
-            for (int i = counter; i < inst->group_count; i++) {
+        if (counter < inst->groups_length) {
+            for (int i = counter; i < inst->groups_length; i++) {
                 gtk_container_remove(GTK_CONTAINER(inst->container),
                                      GTK_WIDGET(inst->groups[i]->button));
                 free(inst->groups[i]->label);
@@ -243,7 +248,7 @@ static gboolean update(gpointer args) {
             }
             inst->groups = realloc(inst->groups, counter * sizeof(struct group*));
         }
-        inst->group_count = counter;
+        inst->groups_length = counter;
     } else {
         printf("Failed to get groups\n");
     }
@@ -271,7 +276,7 @@ void* update_watcher(void* arg) {
 }
 
 static void setup_socket(GtkButton* button, QtileGroups* inst) {
-    if (inst->socket_file == NULL) return;
+    if (inst->config.socket_file == NULL) return;
     inst->socket = socket(AF_UNIX, SOCK_STREAM, 0);
     if (inst->socket == -1) {
         printf("Socket creation failed\n");
@@ -279,7 +284,7 @@ static void setup_socket(GtkButton* button, QtileGroups* inst) {
     }
     struct sockaddr_un server;
     server.sun_family = AF_UNIX;
-    strcpy(server.sun_path, inst->socket_file);
+    strcpy(server.sun_path, inst->config.socket_file);
     if (connect(inst->socket, (struct sockaddr*) &server, sizeof(server)) == -1) {
         printf("Socket connection failed\n");
         inst->socket = -1;
@@ -306,39 +311,39 @@ void* wbcffi_init(
     gtk_container_add(GTK_CONTAINER(root), GTK_WIDGET(inst->container));
     gtk_widget_set_name(GTK_WIDGET(inst->container), "groups");
     inst->groups = NULL;
-    inst->group_count = 0;
+    inst->groups_length = 0;
 
-    inst->signal = -1;
-    inst->hide_empty = 0;
-    inst->only_active = 0;
-    inst->socket_file = NULL;
+    inst->config.reload_signal = -1;
+    inst->config.hide_empty = 0;
+    inst->config.only_active = 0;
+    inst->config.socket_file = NULL;
     for (int i = 0; i < config_entries_len; i++) {
         wbcffi_config_entry entry = config_entries[i];
         if (!strcmp(entry.key, "hide-empty") && !strcmp(entry.value, "true\n")) {
-            inst->hide_empty = 1;
+            inst->config.hide_empty = 1;
         } else if (!strcmp(entry.key, "active-only") && !strcmp(entry.value, "true\n")) {
-            inst->only_active = 1;
+            inst->config.only_active = 1;
         } else if (!strcmp(entry.key, "signal")) {
-            inst->signal = atoi(entry.value);
+            inst->config.reload_signal = atoi(entry.value);
         } else if (!strcmp(entry.key, "socket")) {
             int len = strlen(entry.value);
-            inst->socket_file = malloc(len - 2);
-            memcpy(inst->socket_file, entry.value + sizeof(char), (len - 3) * sizeof(char));
-            inst->socket_file[len - 3] = '\0';
+            inst->config.socket_file = malloc(len - 2);
+            memcpy(inst->config.socket_file, entry.value + sizeof(char), (len - 3) * sizeof(char));
+            inst->config.socket_file[len - 3] = '\0';
         }
     }
-    if (inst->socket_file == NULL) {
+    if (inst->config.socket_file == NULL) {
         char* home = getenv("HOME");
         if (home != NULL) {
-            inst->socket_file = malloc(strlen(home) + 29);
-            sprintf(inst->socket_file, "%s/.config/qtile/waybar/socket", home);
+            inst->config.socket_file = malloc(strlen(home) + 29);
+            sprintf(inst->config.socket_file, "%s/.config/qtile/waybar/socket", home);
         } else {
             printf("$HOME is not present\n");
         }
     }
 
     inst->socket = -1;
-    inst->active_args_head = malloc(sizeof(struct node));
+    inst->active_args_head = malloc(sizeof(struct list_node));
     inst->active_args_head->next = NULL;
     inst->active_args_head->previous = NULL;
     inst->active_args_head->val = NULL;
@@ -366,19 +371,19 @@ void wbcffi_deinit(void* instance) {
     }
     clear_args(inst);
     free(inst->active_args_head);
-    for (int i = 0; i < inst->group_count; i++) {
+    for (int i = 0; i < inst->groups_length; i++) {
         free(inst->groups[i]->label);
         free(inst->groups[i]);
     }
     free(inst->groups);
-    free(inst->socket_file);
+    free(inst->config.socket_file);
     close(inst->socket);
     free(instance);
 }
 
 void wbcffi_refresh(void* instance, int signal) {
     QtileGroups* inst = (QtileGroups*) instance;
-    if (signal == inst->signal) {
+    if (signal == inst->config.reload_signal) {
         request_update(inst->socket);
     }
 }
