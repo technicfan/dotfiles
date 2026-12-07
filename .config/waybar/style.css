@@ -16,7 +16,10 @@
 @define-color shadow-dark #000000;
 @define-color shadow-light #555555;
 
-* {
+window#waybar,
+.modules-left *,
+.modules-center *,
+.modules-right {
     background: @bg;
     color: @fg;
     border: none;
@@ -27,8 +30,6 @@
 }
 
 /* unpresssed button stylse */
-window#waybar,
-menu,
 #groups button,
 #mpris.paused,
 #custom-spacer {
@@ -50,6 +51,10 @@ menu,
     border-bottom: 1px solid @shadow-light;
 }
 
+button:active label {
+    margin: 0px;
+}
+
 #groups {
     background: transparent;
     border: none;
@@ -67,34 +72,6 @@ menu,
 #groups button,
 #groups button:hover {
     box-shadow: none;
-}
-
-menu * {
-    font-size: 12px;
-}
-
-menuitem:hover,
-menuitem:hover *:not(menuitem) {
-    background-color: @bg2;
-}
-
-menuitem:hover menu,
-menuitem:hover menuitem * {
-    background-color: @bg;
-}
-
-menuitem:hover menuitem:hover * {
-    background-color: @bg2;
-}
-
-menuitem:disabled * {
-    color: @fg2;
-}
-
-menuitem arrow,
-menuitem radio {
-    min-height: 16px;
-    min-width: 16px;
 }
 
 .modules-right,
